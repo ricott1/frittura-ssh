@@ -1,7 +1,7 @@
 use crate::utils::img_to_lines;
 use crate::AppResult;
 use anyhow::{anyhow, Context};
-use frittura_ssh_core::Credential;
+use frittura_tui_serve::Credential;
 use image::{ImageBuffer, ImageReader, RgbaImage};
 use log::warn;
 use ratatui::text::Line;

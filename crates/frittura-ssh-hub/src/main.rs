@@ -1,5 +1,5 @@
 use clap::{ArgAction, Parser};
-use frittura_ssh_core::run_server;
+use frittura_tui_serve::run_server;
 use frittura_ssh_hub::ssh::HubGame;
 use frittura_ssh_hub::{config, store_path, AppResult, HubIdentity};
 use log::LevelFilter;

@@ -1,6 +1,3 @@
-use crossterm::cursor::Show;
-use crossterm::event::DisableMouseCapture;
-use crossterm::terminal::{Clear, ClearType, LeaveAlternateScreen};
 use russh::server::Handle;
 use russh::ChannelId;
 
@@ -81,13 +78,7 @@ impl SshWriterProxy {
     /// `DisableMouseCapture` is a safe no-op on sessions that never enabled
     /// mouse, so this universal cleanup works for all games.
     fn write_terminal_restore(&mut self) {
-        let _ = crossterm::execute!(
-            self,
-            LeaveAlternateScreen,
-            DisableMouseCapture,
-            Clear(ClearType::All),
-            Show
-        );
+        crate::client_writer::write_restore_sequence(self);
     }
 
     /// Restore the terminal, flush, EOF, close - all awaited so final bytes
@@ -118,6 +109,16 @@ impl std::io::Write for SshWriterProxy {
     fn flush(&mut self) -> std::io::Result<()> {
         self.flushing = true;
         Ok(())
+    }
+}
+
+impl crate::ClientWriter for SshWriterProxy {
+    async fn send(&mut self) -> std::io::Result<usize> {
+        SshWriterProxy::send(self).await
+    }
+
+    async fn send_and_close(&mut self) {
+        SshWriterProxy::send_and_close(self).await;
     }
 }
 

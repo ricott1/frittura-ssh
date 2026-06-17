@@ -8,20 +8,20 @@ SSH hub to pass on connection to other ssh games.
 
 ## For game devs
 
-The repo is a workspace with two crates: `frittura-ssh-hub` (the lobby binary) and `frittura-ssh-core` (the SSH/ratatui scaffolding I use across my games as a library). Add the core crate to your `Cargo.toml`:
+The repo is a workspace with two crates: `frittura-ssh-hub` (the lobby binary) and `frittura-tui-serve` (the SSH/ratatui scaffolding I use across my games as a library). Add the core crate to your `Cargo.toml`:
 
 ```toml
-frittura-ssh-core = { git = "https://github.com/ricott1/frittura-ssh" }
+frittura-tui-serve = { git = "https://github.com/ricott1/frittura-ssh" }
 ```
 
-and implement the `SshGame` trait:
+and implement the `TerminalGame` trait:
 
 ```rust
-use frittura_ssh_core::{run_server, Credential, SshGame, SshSession};
+use frittura_tui_serve::{run_server, ClientSession, ClientWriter, Credential, TerminalGame};
 
 struct MyGame { /* ... */ }
 
-impl SshGame for MyGame {
+impl TerminalGame for MyGame {
     type Auth = ();
     const SCREEN_SIZE: (u16, u16) = (160, 50);
     const TITLE: &'static str = "My Game";
@@ -31,7 +31,7 @@ impl SshGame for MyGame {
         Ok(())
     }
 
-    async fn on_session(self: Arc<Self>, session: SshSession<()>) {
+    async fn on_session<W: ClientWriter>(self: Arc<Self>, session: ClientSession<(), W>) {
         // drive a ratatui Tui on `session.writer`, consume `session.data_rx`...
     }
 }

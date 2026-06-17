@@ -1,12 +1,12 @@
 use crate::config::{AuthMethod, GameMetadata, Preview};
-use frittura_ssh_core::{
-    convert_data_to_terminal_event, kick_warning_secs, Credential, SshWriterProxy, SshSession,
-    TerminalEvent,
-};
 use crate::identity::HubIdentity;
 use crate::ssh::bridge::{self, BridgeError};
 use crate::tui::Tui;
 use crossterm::event::KeyCode;
+use frittura_tui_serve::{
+    convert_data_to_terminal_event, kick_warning_secs, ClientSession, ClientWriter, Credential,
+    TerminalEvent,
+};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -29,27 +29,24 @@ fn unsupported_method_flash(game: &GameMetadata) -> String {
     format!("{} requires {joined} authentication", game.name)
 }
 
-pub async fn run_hub_session(
+pub async fn run_hub_session<W: ClientWriter>(
     games: Arc<Vec<GameMetadata>>,
     identity: Arc<HubIdentity>,
-    session: SshSession<Credential>,
+    session: ClientSession<Credential, W>,
 ) {
-    let SshSession {
+    let ClientSession {
         username,
         auth: credential,
         term,
-        writer,
-        channel_id,
-        handle,
+        mut writer,
         initial_size,
         exec_command,
         mut data_rx,
         mut resize_rx,
     } = session;
 
-    log::info!("Session opened: user={username} channel={channel_id}");
+    log::info!("Session opened: user={username}");
 
-    let mut writer = Some(writer);
     let mut flash: Option<String> = None;
 
     if let Some(name) = exec_command.as_deref() {
@@ -60,15 +57,14 @@ pub async fn run_hub_session(
                         "Direct exec to {} refused: inbound auth method not accepted",
                         game.key
                     );
-                    let _ = handle.close(channel_id).await;
+                    writer.send_and_close().await;
                     return;
                 }
                 log::info!("User {username} requested direct exec -> {}", game.key);
                 let result = bridge_to(
                     game,
                     &identity,
-                    channel_id,
-                    &handle,
+                    &mut writer,
                     &username,
                     &credential,
                     &term,
@@ -87,7 +83,7 @@ pub async fn run_hub_session(
                         log::warn!("Direct exec to {} ended with error: {e}", game.key);
                     }
                 }
-                let _ = handle.close(channel_id).await;
+                writer.send_and_close().await;
                 return;
             }
             None => {
@@ -98,13 +94,6 @@ pub async fn run_hub_session(
     }
 
     loop {
-        // The writer is consumed by the Tui inside run_lobby and dropped on
-        // exit. For re-entry after a recoverable bridge failure, we make a
-        // fresh writer from the still-live handle + channel_id.
-        let lobby_writer = writer
-            .take()
-            .unwrap_or_else(|| SshWriterProxy::new(channel_id, handle.clone()));
-
         let LobbyOutcome {
             selected,
             data_rx: rx1,
@@ -114,7 +103,7 @@ pub async fn run_hub_session(
         } = run_lobby(LobbyArgs {
             games: &games,
             username: username.clone(),
-            writer: lobby_writer,
+            writer: &mut writer,
             initial_size,
             data_rx,
             resize_rx,
@@ -126,7 +115,7 @@ pub async fn run_hub_session(
 
         let Some(game) = selected else {
             log::info!("User {username} left the hub");
-            return;
+            break;
         };
 
         if !game.accepts_inbound(AuthMethod::for_credential(&credential)) {
@@ -145,11 +134,14 @@ pub async fn run_hub_session(
             game.port
         );
 
+        // Leave the lobby's alternate screen before handing the raw byte
+        // stream from the game server straight through to the client.
+        let _ = writer.restore().await;
+
         let bridge_result = bridge_to(
             &game,
             &identity,
-            channel_id,
-            &handle,
+            &mut writer,
             &username,
             &credential,
             &term,
@@ -182,15 +174,14 @@ pub async fn run_hub_session(
         }
     }
 
-    let _ = handle.close(channel_id).await;
+    writer.send_and_close().await;
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn bridge_to(
+async fn bridge_to<W: ClientWriter>(
     game: &GameMetadata,
     identity: &Arc<HubIdentity>,
-    channel_id: russh::ChannelId,
-    handle: &russh::server::Handle,
+    writer: &mut W,
     username: &str,
     credential: &Credential,
     term: &str,
@@ -200,8 +191,7 @@ async fn bridge_to(
     resize_rx: &mut mpsc::Receiver<(u32, u32)>,
 ) -> Result<(), BridgeError> {
     bridge::run(bridge::BridgeArgs {
-        channel_id,
-        handle: handle.clone(),
+        writer,
         username: username.to_string(),
         credential: credential.clone(),
         game: game.clone(),
@@ -215,10 +205,10 @@ async fn bridge_to(
     .await
 }
 
-struct LobbyArgs<'a> {
+struct LobbyArgs<'a, W: ClientWriter> {
     games: &'a Arc<Vec<GameMetadata>>,
     username: String,
-    writer: SshWriterProxy,
+    writer: &'a mut W,
     initial_size: (u32, u32),
     data_rx: mpsc::Receiver<Vec<u8>>,
     resize_rx: mpsc::Receiver<(u32, u32)>,
@@ -233,7 +223,7 @@ struct LobbyOutcome {
     current_height: u32,
 }
 
-async fn run_lobby(args: LobbyArgs<'_>) -> LobbyOutcome {
+async fn run_lobby<W: ClientWriter>(args: LobbyArgs<'_, W>) -> LobbyOutcome {
     let LobbyArgs {
         games,
         username,
@@ -351,11 +341,9 @@ async fn run_lobby(args: LobbyArgs<'_>) -> LobbyOutcome {
         }
     }
 
-    if quit && selected.is_none() {
-        tui.close().await;
-    } else {
-        drop(tui);
-    }
+    // Dropping the Tui only releases the borrowed writer; the caller owns it
+    // and decides whether to hand it to a bridge or close it.
+    drop(tui);
 
     LobbyOutcome {
         selected,

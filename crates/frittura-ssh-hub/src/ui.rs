@@ -1,6 +1,6 @@
 use crate::config::{AnimatedFrame, AnimatedPreview, GameMetadata, Preview};
 use crate::utils::{big_text, FRITTURA_YELLOW, TITLE, TITLE_HEIGHT};
-use frittura_ssh_core::idle_warning_text;
+use frittura_tui_serve::idle_warning_text;
 use ratatui::{
     layout::{Constraint, Layout, Margin, Rect},
     style::{Color, Modifier, Style},

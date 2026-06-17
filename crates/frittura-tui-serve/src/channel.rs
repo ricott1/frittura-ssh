@@ -1,5 +1,5 @@
 use crate::client::AuthedSession;
-use crate::trait_def::{SshGame, SshSession};
+use crate::trait_def::{ClientSession, TerminalGame};
 use crate::writer::SshWriterProxy;
 use anyhow::anyhow;
 use russh::server::Handle;
@@ -7,7 +7,7 @@ use russh::ChannelId;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
-pub struct AppChannel<G: SshGame> {
+pub struct AppChannel<G: TerminalGame> {
     state: AppChannelState,
     authed: AuthedSession<G>,
     game: Arc<G>,
@@ -30,7 +30,7 @@ enum AppChannelState {
     },
 }
 
-impl<G: SshGame> AppChannel<G> {
+impl<G: TerminalGame> AppChannel<G> {
     pub(crate) fn new(authed: AuthedSession<G>, game: Arc<G>) -> Self {
         Self {
             state: AppChannelState::AwaitingPty,
@@ -96,13 +96,11 @@ impl<G: SshGame> AppChannel<G> {
         let (data_tx, data_rx) = mpsc::channel::<Vec<u8>>(64);
         let (resize_tx, resize_rx) = mpsc::channel::<(u32, u32)>(8);
 
-        let session = SshSession {
+        let session = ClientSession {
             username: self.authed.username.clone(),
             auth: self.authed.auth.clone(),
             term,
-            writer: SshWriterProxy::new(id, handle.clone()),
-            channel_id: id,
-            handle,
+            writer: SshWriterProxy::new(id, handle),
             initial_size: (width, height),
             exec_command,
             data_rx,

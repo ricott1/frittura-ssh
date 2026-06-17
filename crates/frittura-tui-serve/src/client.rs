@@ -1,12 +1,12 @@
 use crate::channel::AppChannel;
-use crate::trait_def::{Credential, SshGame};
+use crate::trait_def::{Credential, TerminalGame};
 use anyhow::{anyhow, Context};
 use russh::server::{self, Auth, Msg, Session};
 use russh::{Channel, ChannelId, Pty};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub struct AppClient<G: SshGame> {
+pub struct AppClient<G: TerminalGame> {
     /// `None` until one of the `auth_*` callbacks accepts. russh won't open
     /// channels before that, so by the time `channel_open_session` runs the
     /// option is always `Some`.
@@ -15,12 +15,12 @@ pub struct AppClient<G: SshGame> {
     channels: HashMap<ChannelId, AppChannel<G>>,
 }
 
-pub(crate) struct AuthedSession<G: SshGame> {
+pub(crate) struct AuthedSession<G: TerminalGame> {
     pub username: String,
     pub auth: G::Auth,
 }
 
-impl<G: SshGame> Clone for AuthedSession<G> {
+impl<G: TerminalGame> Clone for AuthedSession<G> {
     fn clone(&self) -> Self {
         Self {
             username: self.username.clone(),
@@ -29,7 +29,7 @@ impl<G: SshGame> Clone for AuthedSession<G> {
     }
 }
 
-impl<G: SshGame> AppClient<G> {
+impl<G: TerminalGame> AppClient<G> {
     pub fn new(game: Arc<G>) -> Self {
         Self {
             auth: None,
@@ -60,7 +60,7 @@ impl<G: SshGame> AppClient<G> {
     }
 }
 
-impl<G: SshGame> server::Handler for AppClient<G> {
+impl<G: TerminalGame> server::Handler for AppClient<G> {
     type Error = anyhow::Error;
 
     async fn auth_password(&mut self, user: &str, password: &str) -> anyhow::Result<Auth> {

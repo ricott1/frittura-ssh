@@ -1,7 +1,7 @@
+use crate::client_writer::ClientWriter;
 use crate::event::TerminalEvent;
+#[cfg(feature = "ssh")]
 use crate::writer::SshWriterProxy;
-use russh::server::Handle;
-use russh::ChannelId;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -12,10 +12,12 @@ pub enum Credential {
     /// The plaintext password the client sent in `password` auth.
     Password(String),
     /// The parsed public key the client offered in `publickey` auth.
+    /// SSH-only; WebSocket clients authenticate by password.
+    #[cfg(feature = "ssh")]
     PublicKey(russh::keys::PublicKey),
 }
 
-pub trait SshGame: Send + Sync + 'static {
+pub trait TerminalGame: Send + Sync + 'static {
     /// Fixed ratatui viewport size. Wired into `Viewport::Fixed` by the
     /// runtime if the game uses the bundled `Tui` helper.
     const SCREEN_SIZE: (u16, u16);
@@ -42,48 +44,50 @@ pub trait SshGame: Send + Sync + 'static {
         credential: Credential,
     ) -> impl std::future::Future<Output = anyhow::Result<Self::Auth>> + Send;
 
-    /// Called once per successful PTY allocation. The game decides what to
-    /// do with the session (spawn a per-channel App, forward to a
-    /// matchmaker, bridge to another SSH server, etc).
-    fn on_session(
+    /// Called once per successful session start. The game decides what to do
+    /// with it (spawn a per-channel App, forward to a matchmaker, bridge to
+    /// another server, etc). Generic over the writer `W` so the same game
+    /// body serves any transport - SSH or WebSocket.
+    fn on_session<W: ClientWriter>(
         self: Arc<Self>,
-        session: SshSession<Self::Auth>,
+        session: ClientSession<Self::Auth, W>,
     ) -> impl std::future::Future<Output = ()> + Send;
 }
 
-/// Everything the runtime hands a game when a new SSH session is ready.
-/// Raw `data_rx` is exposed for byte-bridging use cases; most games will
-/// call [`spawn_event_converter`] to get a single
+/// Everything the runtime hands a game when a new session is ready, over any
+/// transport. Output goes through the transport-neutral [`writer`](Self::writer)
+/// ([`ClientWriter`]); raw `data_rx` is exposed for byte-bridging use cases,
+/// but most games call [`spawn_event_converter`] to get a single
 /// [`Receiver<TerminalEvent>`](TerminalEvent) instead.
-pub struct SshSession<A> {
+pub struct ClientSession<A, W: ClientWriter> {
     /// The username the client offered at auth.
     pub username: String,
     /// Game-defined per-session state produced by `authenticate`.
     pub auth: A,
-    /// `TERM` env-var the client advertised at `pty_request` time (e.g.
-    /// `xterm-256color`). Most games can ignore it; useful only when you
-    /// need to relay or echo it to another process.
+    /// `TERM` the client advertised at session start (e.g. `xterm-256color`).
+    /// Most games can ignore it; useful only when you need to relay or echo
+    /// it to another process.
     pub term: String,
-    /// Owned writer for sending bytes back to the client. Use it as a
-    /// ratatui `CrosstermBackend` target.
-    pub writer: SshWriterProxy,
-    /// Raw russh channel id, in case the game needs to drive the channel
-    /// directly via `handle`.
-    pub channel_id: ChannelId,
-    /// Raw russh `Handle`, in case the game needs to send data/eof/close
-    /// outside the writer.
-    pub handle: Handle,
-    /// `(cols, rows)` the client advertised at `pty_request` time.
+    /// Owned writer for sending bytes back to the client. Use it as a ratatui
+    /// `CrosstermBackend` target, and call [`ClientWriter::send`] after each
+    /// draw to push the frame.
+    pub writer: W,
+    /// `(cols, rows)` the client advertised at session start.
     pub initial_size: (u32, u32),
     /// `Some(cmd)` when the client requested `ssh ... <cmd>` (exec_request);
     /// `None` for a plain shell. Games that don't care about exec-routing
     /// can ignore this.
     pub exec_command: Option<String>,
-    /// Raw inbound bytes from the SSH client. Yields `None` on disconnect.
+    /// Raw inbound bytes from the client. Yields `None` on disconnect.
     pub data_rx: mpsc::Receiver<Vec<u8>>,
     /// Window-change events `(cols, rows)`. Yields `None` on disconnect.
     pub resize_rx: mpsc::Receiver<(u32, u32)>,
 }
+
+/// A session served over SSH: a [`ClientSession`] whose writer is the
+/// russh-backed [`SshWriterProxy`].
+#[cfg(feature = "ssh")]
+pub type SshSession<A> = ClientSession<A, SshWriterProxy>;
 
 /// Convenience: drain raw inbound bytes + window-change events into a single
 /// parsed `TerminalEvent` stream. Useful for games that don't need raw

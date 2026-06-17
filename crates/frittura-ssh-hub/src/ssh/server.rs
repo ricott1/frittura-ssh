@@ -1,7 +1,7 @@
 use crate::config::GameMetadata;
 use crate::identity::HubIdentity;
-use frittura_ssh_core::{Credential, SshGame, SshSession};
 use crate::ssh::session::run_hub_session;
+use frittura_tui_serve::{ClientSession, ClientWriter, Credential, TerminalGame};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ impl HubGame {
     }
 }
 
-impl SshGame for HubGame {
+impl TerminalGame for HubGame {
     /// Sized to fit comfortably in an 80x24 terminal.
     const SCREEN_SIZE: (u16, u16) = (78, 22);
     const TITLE: &'static str = "sshhub";
@@ -29,11 +29,15 @@ impl SshGame for HubGame {
     /// outbound to the chosen game.
     type Auth = Credential;
 
-    async fn authenticate(&self, _username: &str, credential: Credential) -> anyhow::Result<Credential> {
+    async fn authenticate(
+        &self,
+        _username: &str,
+        credential: Credential,
+    ) -> anyhow::Result<Credential> {
         Ok(credential)
     }
 
-    async fn on_session(self: Arc<Self>, session: SshSession<Credential>) {
+    async fn on_session<W: ClientWriter>(self: Arc<Self>, session: ClientSession<Credential, W>) {
         run_hub_session(self.games.clone(), self.identity.clone(), session).await;
     }
 }

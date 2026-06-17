@@ -2,7 +2,7 @@ use crate::config::{AuthMethod, GameMetadata};
 use crate::identity::HubIdentity;
 use crate::AppResult;
 use anyhow::{anyhow, Context};
-use frittura_ssh_core::Credential;
+use frittura_tui_serve::{ClientWriter, Credential};
 use russh::client::{self, Config, Handler, Msg};
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKey};
 use russh::{Channel, ChannelMsg, Disconnect};
@@ -10,9 +10,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-pub struct BridgeArgs<'a> {
-    pub channel_id: russh::ChannelId,
-    pub handle: russh::server::Handle,
+pub struct BridgeArgs<'a, W: ClientWriter> {
+    /// Where the remote game server's output is forwarded - the inbound
+    /// client's session writer. Borrowed so the caller keeps ownership.
+    pub writer: &'a mut W,
     pub username: String,
     pub credential: Credential,
     pub game: GameMetadata,
@@ -54,7 +55,7 @@ impl Handler for BridgeClientHandler {
     }
 }
 
-pub async fn run(args: BridgeArgs<'_>) -> Result<(), BridgeError> {
+pub async fn run<W: ClientWriter>(args: BridgeArgs<'_, W>) -> Result<(), BridgeError> {
     let config = Arc::new(Config {
         inactivity_timeout: Some(Duration::from_secs(3600)),
         ..Default::default()
@@ -139,14 +140,14 @@ pub async fn run(args: BridgeArgs<'_>) -> Result<(), BridgeError> {
                 let Some(msg) = msg else { break; };
                 match msg {
                     ChannelMsg::Data { data } => {
-                        if let Err(e) = args.handle.data(args.channel_id, data).await {
-                            log::warn!("inbound data write failed: {e:?}");
+                        if let Err(e) = write_through(args.writer, &data).await {
+                            log::warn!("inbound data write failed: {e}");
                             break;
                         }
                     }
                     ChannelMsg::ExtendedData { data, .. } => {
-                        if let Err(e) = args.handle.data(args.channel_id, data).await {
-                            log::warn!("inbound extended data write failed: {e:?}");
+                        if let Err(e) = write_through(args.writer, &data).await {
+                            log::warn!("inbound extended data write failed: {e}");
                             break;
                         }
                     }
@@ -171,6 +172,14 @@ impl From<russh::Error> for BridgeError {
     fn from(e: russh::Error) -> Self {
         BridgeError::Other(e.into())
     }
+}
+
+/// Forward raw bytes from the remote game server straight to the inbound
+/// client through its session writer: buffer, mark dirty, flush.
+async fn write_through<W: ClientWriter>(writer: &mut W, data: &[u8]) -> std::io::Result<usize> {
+    writer.write_all(data)?;
+    writer.flush()?;
+    writer.send().await
 }
 
 const REQUEST_REPLY_TIMEOUT: Duration = Duration::from_secs(5);

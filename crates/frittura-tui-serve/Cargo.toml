@@ -1,0 +1,26 @@
+[package]
+name = "frittura-tui-serve"
+version = "0.3.0"
+edition = "2021"
+description = "Transport-neutral ratatui runtime for terminal games served over SSH or WebSocket."
+license = "GPL-3.0-only"
+repository = "https://github.com/ricott1/frittura-ssh"
+homepage = "https://github.com/ricott1/frittura-ssh"
+readme = "README.md"
+keywords = ["ratatui", "tui", "game", "ssh", "websocket"]
+categories = ["game-development", "network-programming", "command-line-interface"]
+
+[features]
+default = ["ssh"]
+ssh = ["dep:russh", "dep:rand"]
+ws = ["dep:tokio-tungstenite", "dep:futures-util"]
+
+[dependencies]
+anyhow.workspace = true
+crossterm.workspace = true
+log.workspace = true
+tokio.workspace = true
+rand = { workspace = true, optional = true }
+russh = { workspace = true, optional = true }
+tokio-tungstenite = { version = "0.28", optional = true }
+futures-util = { version = "0.3", optional = true }

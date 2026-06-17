@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/frittura-ssh-core", "crates/frittura-ssh-hub"]
+members = ["crates/frittura-tui-serve", "crates/frittura-ssh-hub"]
 
 [workspace.dependencies]
 anyhow = "1.0.102"

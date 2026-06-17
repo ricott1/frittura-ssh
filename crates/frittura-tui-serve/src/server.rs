@@ -1,5 +1,5 @@
 use crate::client::AppClient;
-use crate::trait_def::SshGame;
+use crate::trait_def::TerminalGame;
 use russh::server::{Config, Server};
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,7 +7,7 @@ use std::time::Duration;
 const HOST_KEY_PATH: &str = "./keys";
 
 /// Stand up the shared SSH server for a game. Blocks until the server stops.
-pub async fn run_server<G: SshGame>(game: Arc<G>, port: u16) -> anyhow::Result<()> {
+pub async fn run_server<G: TerminalGame>(game: Arc<G>, port: u16) -> anyhow::Result<()> {
     let private_key = crate::keys::load_or_generate(HOST_KEY_PATH)?;
     let config = Config {
         inactivity_timeout: Some(G::SERVER_INACTIVITY),
@@ -28,11 +28,11 @@ pub async fn run_server<G: SshGame>(game: Arc<G>, port: u16) -> anyhow::Result<(
     Ok(())
 }
 
-struct GameServer<G: SshGame> {
+struct GameServer<G: TerminalGame> {
     game: Arc<G>,
 }
 
-impl<G: SshGame> Server for GameServer<G> {
+impl<G: TerminalGame> Server for GameServer<G> {
     type Handler = AppClient<G>;
     fn new_client(&mut self, _: Option<std::net::SocketAddr>) -> AppClient<G> {
         AppClient::new(self.game.clone())

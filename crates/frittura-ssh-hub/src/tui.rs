@@ -3,7 +3,7 @@ use crate::ui;
 use crate::AppResult;
 use crossterm::cursor::Hide;
 use crossterm::terminal::{Clear, ClearType, EnterAlternateScreen, SetTitle};
-use frittura_ssh_core::SshWriterProxy;
+use frittura_tui_serve::ClientWriter;
 use ratatui::layout::Rect;
 use ratatui::prelude::CrosstermBackend;
 use ratatui::{Terminal, TerminalOptions, Viewport};
@@ -13,13 +13,17 @@ use std::time::Duration;
 /// real terminal dimensions.
 const HUB_SCREEN_SIZE: (u16, u16) = (132, 48);
 
-pub struct Tui {
+/// The lobby renderer. Borrows the session's [`ClientWriter`] for the
+/// duration of one lobby visit rather than owning it, so the same writer can
+/// be handed on to a game bridge afterwards (and reused on a later re-entry)
+/// without rebuilding it - which a transport-neutral `W` can't do anyway.
+pub struct Tui<'a, W: ClientWriter> {
     username: String,
-    terminal: Terminal<CrosstermBackend<SshWriterProxy>>,
+    terminal: Terminal<CrosstermBackend<&'a mut W>>,
 }
 
-impl Tui {
-    pub fn new(username: String, writer: SshWriterProxy) -> AppResult<Self> {
+impl<'a, W: ClientWriter> Tui<'a, W> {
+    pub fn new(username: String, writer: &'a mut W) -> AppResult<Self> {
         let backend = CrosstermBackend::new(writer);
         let opts = TerminalOptions {
             viewport: Viewport::Fixed(Rect {
@@ -44,15 +48,6 @@ impl Tui {
             Hide
         )?;
         Ok(())
-    }
-
-    /// Restore the terminal and close the SSH channel, awaited end-to-end.
-    pub async fn close(mut self) {
-        self.terminal
-            .backend_mut()
-            .writer_mut()
-            .send_and_close()
-            .await;
     }
 
     pub fn draw_lobby(
