@@ -58,7 +58,7 @@
       try { term.loadAddon(new Addon()); break; } catch (_) {}
     }
 
-    const ws = new WebSocket("ws://localhost:8080");
+    const ws = new WebSocket((location.protocol === "https:" ? "wss:" : "ws:") + "//" + location.host + "/ws");
     ws.binaryType = "arraybuffer";
     const enc = new TextEncoder();
 
