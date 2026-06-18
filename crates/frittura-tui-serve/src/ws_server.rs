@@ -22,7 +22,8 @@ use tokio_tungstenite::tungstenite::Message;
 ///
 /// TLS is expected to be terminated by a reverse proxy in front of this
 /// (`wss://` -> `ws://`).
-pub async fn run_ws_server<G: TerminalGame>(game: Arc<G>, addr: SocketAddr) -> anyhow::Result<()> {
+pub async fn run_ws_server<G: TerminalGame>(game: Arc<G>, port: u16) -> anyhow::Result<()> {
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("binding WebSocket server to {addr}"))?;

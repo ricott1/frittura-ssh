@@ -1,13 +1,13 @@
 [package]
 name = "frittura-ssh-hub"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
-description = "SSH lobby that proxies to frittura terminal games."
+description = "SSH and WebSocket lobby that proxies to frittura terminal games."
 license = "GPL-3.0-only"
 repository = "https://github.com/ricott1/frittura-ssh"
 
 [dependencies]
-frittura-tui-serve = { path = "../frittura-tui-serve" }
+frittura-tui-serve = { path = "../frittura-tui-serve", features = ["ws"] }
 anyhow.workspace = true
 blake3.workspace = true
 clap.workspace = true

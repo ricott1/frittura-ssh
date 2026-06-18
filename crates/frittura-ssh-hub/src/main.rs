@@ -1,7 +1,7 @@
 use clap::{ArgAction, Parser};
-use frittura_tui_serve::run_server;
 use frittura_ssh_hub::ssh::HubGame;
 use frittura_ssh_hub::{config, store_path, AppResult, HubIdentity};
+use frittura_tui_serve::{run_server, run_ws_server};
 use log::LevelFilter;
 use log4rs::{
     append::file::FileAppender,
@@ -12,13 +12,16 @@ use log4rs::{
 use std::sync::Arc;
 
 const DEFAULT_PORT: u16 = 2222;
+const DEFAULT_WS_PORT: u16 = 8080;
 const DEFAULT_GAMES_PATH: &str = "games.toml";
 
 #[derive(Parser, Debug)]
-#[clap(name="frittura-ssh-hub", about = "SSH lobby for terminal games", author, version, long_about = None)]
+#[clap(name="frittura-ssh-hub", about = "SSH/WebSocket lobby for terminal games", author, version, long_about = None)]
 struct Args {
-    #[clap(long, short = 'p', action = ArgAction::Set, help = "Port to listen on")]
+    #[clap(long, short = 'p', action = ArgAction::Set, help = "SSH port to listen on")]
     port: Option<u16>,
+    #[clap(long, short = 'w', action = ArgAction::Set, help = "WebSocket port to listen on")]
+    ws_port: Option<u16>,
     #[clap(long, short = 'g', action = ArgAction::Set, help = "Path to games.toml")]
     games: Option<String>,
 }
@@ -39,10 +42,11 @@ async fn main() -> AppResult<()> {
 
     let args = Args::parse();
     let port = args.port.unwrap_or(DEFAULT_PORT);
+    let ws_port = args.ws_port.unwrap_or(DEFAULT_WS_PORT);
     let games_path = args.games.as_deref().unwrap_or(DEFAULT_GAMES_PATH);
     let games = config::load_games(games_path)?;
     log::info!(
-        "Loaded {} games from {games_path}. Starting hub on port {port}.",
+        "Loaded {} games from {games_path}. Starting hub: SSH on {port}, WebSocket on {ws_port}.",
         games.len()
     );
 
@@ -50,6 +54,7 @@ async fn main() -> AppResult<()> {
     let identity = Arc::new(HubIdentity::load_or_generate(&identity_path)?);
 
     let hub = Arc::new(HubGame::new(games, identity));
-    run_server(hub, port).await?;
+
+    tokio::try_join!(run_server(hub.clone(), port), run_ws_server(hub, ws_port))?;
     Ok(())
 }

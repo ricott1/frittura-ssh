@@ -1,0 +1,76 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>frittura hub</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.18.0/lib/addon-webgl.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-canvas@0.7.0/lib/addon-canvas.min.js"></script>
+  <style>
+    body { background:#000; margin:0; color:#c1c540; font-family: Menlo, Consolas, monospace; }
+    #bar { padding:6px 8px; font-size:12px; }
+    #bar b { color:#fff; }
+    #bar a { color:#e08a4b; }
+    #t { padding:8px; }
+  </style>
+</head>
+<body>
+  <div id="bar"></div>
+  <div id="t"></div>
+  <script>
+    function randHex(n) {
+      const a = new Uint8Array(n);
+      crypto.getRandomValues(a);
+      return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    function loadIdentity() {
+      const h = new URLSearchParams(location.hash.slice(1));
+      let u = h.get("u"), p = h.get("p");
+      if (!u || !p) {
+        u = "guest-" + randHex(3);
+        p = randHex(8);
+        history.replaceState(null, "", `#u=${u}&p=${p}`);
+      }
+      return { u, p };
+    }
+    function newIdentity() {
+      history.replaceState(null, "", location.pathname);
+      location.reload();
+    }
+    const { u, p } = loadIdentity();
+
+    document.getElementById("bar").innerHTML =
+      `playing as <b id="who"></b> - bookmark this URL to return as the same player; ` +
+      `anyone with it can play as you. ` +
+      `<a href="#" onclick="newIdentity();return false">new identity</a>`;
+    document.getElementById("who").textContent = u;
+
+    const term = new Terminal({
+      cols: 160, rows: 48, fontSize: 13,
+      fontFamily: "Menlo, Consolas, monospace",
+      theme: { background: "#000000" },
+      scrollback: 0,
+      customGlyphs: true,
+    });
+    term.open(document.getElementById("t"));
+    for (const Addon of [WebglAddon.WebglAddon, CanvasAddon.CanvasAddon]) {
+      try { term.loadAddon(new Addon()); break; } catch (_) {}
+    }
+
+    const ws = new WebSocket("ws://localhost:8080");
+    ws.binaryType = "arraybuffer";
+    const enc = new TextEncoder();
+
+    ws.onopen = () => {
+      ws.send(`${u}\n${p}`);
+      ws.send(`resize:${term.cols}:${term.rows}`);
+      term.focus();
+    };
+    ws.onmessage = (e) => term.write(new Uint8Array(e.data));
+    ws.onclose = () => term.write("\r\n[connection closed]\r\n");
+
+    term.onData((d) => ws.send(enc.encode(d)));
+  </script>
+</body>
+</html>
