@@ -7,6 +7,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.18.0/lib/addon-webgl.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-canvas@0.7.0/lib/addon-canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-unicode11@0.8.0/lib/addon-unicode11.min.js"></script>
   <style>
     body { background:#000; margin:0; color:#c1c540; font-family: Menlo, Consolas, monospace; }
     #bar { padding:6px 8px; font-size:12px; }
@@ -57,6 +58,8 @@
     for (const Addon of [WebglAddon.WebglAddon, CanvasAddon.CanvasAddon]) {
       try { term.loadAddon(new Addon()); break; } catch (_) {}
     }
+    term.loadAddon(new Unicode11Addon.Unicode11Addon());
+    term.unicode.activeVersion = "11";
 
     const ws = new WebSocket((location.protocol === "https:" ? "wss:" : "ws:") + "//" + location.host + "/ws");
     ws.binaryType = "arraybuffer";
