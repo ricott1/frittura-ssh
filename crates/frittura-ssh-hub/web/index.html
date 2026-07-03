@@ -48,6 +48,7 @@
     document.getElementById("who").textContent = u;
 
     const term = new Terminal({
+      allowProposedApi: true,
       cols: 160, rows: 48, fontSize: 13,
       fontFamily: "Menlo, Consolas, monospace",
       theme: { background: "#000000" },
