@@ -1,7 +1,7 @@
 use crate::channel::AppChannel;
 use crate::trait_def::{Credential, TerminalGame};
 use anyhow::{anyhow, Context};
-use russh::server::{self, Auth, Msg, Session};
+use russh::server::{self, Auth, ChannelOpenHandle, Msg, Session, VerifiedPublicKey};
 use russh::{Channel, ChannelId, Pty};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -79,10 +79,10 @@ impl<G: TerminalGame> server::Handler for AppClient<G> {
     async fn auth_publickey(
         &mut self,
         user: &str,
-        public_key: &russh::keys::PublicKey,
+        public_key: VerifiedPublicKey<'_>,
     ) -> anyhow::Result<Auth> {
         match self
-            .run_authenticate(user, Credential::PublicKey(public_key.clone()))
+            .run_authenticate(user, Credential::PublicKey(public_key.public_key.clone()))
             .await
         {
             Some(authed) => {
@@ -96,8 +96,9 @@ impl<G: TerminalGame> server::Handler for AppClient<G> {
     async fn channel_open_session(
         &mut self,
         channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
         _session: &mut Session,
-    ) -> anyhow::Result<bool> {
+    ) -> anyhow::Result<()> {
         let authed = self
             .auth
             .clone()
@@ -106,7 +107,8 @@ impl<G: TerminalGame> server::Handler for AppClient<G> {
         if self.channels.insert(channel.id(), app_channel).is_some() {
             return Err(anyhow!("channel `{}` has been already opened", channel.id()));
         }
-        Ok(true)
+        reply.accept().await;
+        Ok(())
     }
 
     async fn channel_close(&mut self, id: ChannelId, _: &mut Session) -> anyhow::Result<()> {

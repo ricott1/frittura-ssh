@@ -4,7 +4,7 @@ use crate::AppResult;
 use anyhow::{anyhow, Context};
 use frittura_tui_serve::{ClientWriter, Credential};
 use russh::client::{self, Config, Handler, Msg};
-use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKey};
+use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{Channel, ChannelMsg, Disconnect};
 use std::sync::Arc;
 use std::time::Duration;
@@ -49,7 +49,7 @@ impl Handler for BridgeClientHandler {
 
     async fn check_server_key(
         &mut self,
-        _server_public_key: &PublicKey,
+        _server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
         Ok(true)
     }
